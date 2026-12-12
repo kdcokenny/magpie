@@ -3468,7 +3468,7 @@ body.window .ag-sk-icon { width: 22px; height: 22px; border-radius: 6px; }
 /* a column, not a grid: WebKit kept a grid row at its height from before its readings wrapped, so they ran under the next account (the owner, after a refresh) */
 .accts { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden; }
 .acc { display: flex; align-items: center; gap: 9px; min-height: 38px; padding: 5px 8px 5px 11px; font-size: 12.5px; text-align: left; }
-.acc + .acc, .accts .signing { border-top: 1px solid var(--line-2); }
+.acc + .acc, .accts .signing, .accts .signing + .acc { border-top: 1px solid var(--line-2); }
 /* a list box with nothing in it says so muted and inset, as Recent calls
    says it has none: every box, not one page's (the gateway keys' line got
    it on 10-25, the account groups editor's still ran into its border) */

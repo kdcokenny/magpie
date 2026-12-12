@@ -1,5 +1,16 @@
 # Dropdown browser regression
 
+`account-resignin-inline.test.cjs` checks that clicking "Sign in again" (or
+"Import again" on an expired access-token-only account) on an account row in a
+long list renders the `.signing` box inline immediately beneath that row
+instead of below all other accounts (off-screen below the fold, since clicks
+never scroll the page). Covers Claude OAuth, Claude setup-token, Codex
+access-token-only, and Codex revoked rows, verifies the top border on the
+following row and zero scroll, and checks that "Add another" still renders at
+the bottom of the list. Chromium and WebKit, 1100px and 420px, all five
+languages; `MAGPIE_ASSETS` selects older assets to see it fail, and
+`ARTIFACT_DIR` saves screenshots.
+
 `library-bring-in-pinned.test.cjs` checks that Bring in stays at the foot
 of the agents menu, in sight, however many agents it lists (try2relax_top on
 X: with many agents the Library's Bring in was below the menu's fold). With

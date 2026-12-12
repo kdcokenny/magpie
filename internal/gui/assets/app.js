@@ -13443,7 +13443,7 @@ async function signAsk(flow, sheet = "./signsheets.js") {
   signing = flow;
   renderProviders();
 }
-const startClaudeToken = () => signAsk({ agent: "claude", state: "token", token: "" });
+const startClaudeToken = (user = "") => signAsk({ agent: "claude", state: "token", token: "", forUser: typeof user === "string" ? user : "" });
 const startExport = (agent) => signAsk({ agent, state: "export", format: "sub2api", off: new Set() }, "./acctexport.js");
 
 // dropSigningIn: an editor closing leaves no sign-in waiting (#526); an
@@ -13669,12 +13669,12 @@ function renderSigning(sub) {
     // an account another tool is signed in to comes in from its file
     const imp = el("button", "link", importSay(sub.agent).instead || t("Import from a file instead…"));
     imp.title = importSay(sub.agent).from;
-    imp.onclick = () => startImport(sub.agent);
+    imp.onclick = () => startImport(sub.agent, false, signing?.forUser);
     acts().append(imp);
   }
   if (sub.agent === "claude") {
     const tok = el("button", "link", t("Use a setup-token instead…"));
-    tok.onclick = () => startClaudeToken();
+    tok.onclick = () => startClaudeToken(signing?.forUser);
     acts().append(tok);
   }
   // the one way to put it away (#526): a Close beside Open again did what
@@ -13844,6 +13844,10 @@ function renderAccounts(a, p) {
   const back = ls.find((l) => l.returns && !l.active);
   // the setup-token Claude Code itself uses over its sign-in
   const tokenUsed = ls.find((l) => l.uses);
+  // a re-sign-in started from one account row renders right under that row,
+  // keeping the code/callback box in sight in long lists without scrolling
+  const forUser = signing?.agent === a.agent && typeof signing.forUser === "string" && signing.forUser ? signing.forUser.toLowerCase() : "";
+  let signingPlaced = false;
   for (const l of ls) {
     const on = isOn(l);
     const row = el("div", "acc" + (on ? " in-use" : " off") + (l.user === justAdded ? " new" : ""));
@@ -13938,7 +13942,7 @@ function renderAccounts(a, p) {
       row.classList.add("signed-out");
       line.append(el("span", "using", t("Sign-in required")));
       const again = el("button", "text", t("Sign in again"));
-      again.onclick = () => l.token ? startClaudeToken() : startSignIn(a.agent, false, undefined, { user: l.user });
+      again.onclick = () => l.token ? startClaudeToken(l.user) : startSignIn(a.agent, false, undefined, { user: l.user });
       line.append(again);
       // the one Claude Code is signed in to goes as rmInUse says
       line.append(l.active ? rmInUse() : forgetOf());
@@ -13946,7 +13950,7 @@ function renderAccounts(a, p) {
       row.classList.add("signed-out");
       line.append(el("span", "using", t("Access expired")));
       const again = el("button", "text", t("Import again"));
-      again.onclick = () => startImport(a.agent, true);
+      again.onclick = () => startImport(a.agent, true, l.user);
       line.append(again, forgetOf(true));
     } else if (signedOut(l)) {
       row.classList.add("signed-out");
@@ -14041,6 +14045,10 @@ function renderAccounts(a, p) {
     }
     if (amBox) row.append(amBox);
     list.append(row);
+    if (forUser && !signingPlaced && String(l.user).toLowerCase() === forUser) {
+      list.append(renderSigning(sub));
+      signingPlaced = true;
+    }
   }
   // the owner, 11-11; off: the account kept (#524); drawn by autoswitchtip.js
   if ((a.agent === "codex" || a.agent === "claude") && several && p && !p.isolated) {
@@ -14063,8 +14071,9 @@ function renderAccounts(a, p) {
   if (pv.codexDaemon) list.append(renderCodexDaemon(pv.codexDaemon));
   if (pv.codexApp) list.append(renderCodexApp(pv.codexApp));
   if (pv.codexProjects) import("./codexprojects.js").then(() => list.append(codexProjectsNote(codexNote, accountAction)), () => {});
-  if (signing?.agent === a.agent) list.append(renderSigning(sub));
-  else {
+  if (signing?.agent === a.agent) {
+    if (!signingPlaced) list.append(renderSigning(sub));
+  } else {
     list.append(addRow(t(sub.single && sub.plugin ? "Sign in again" : sub.single ? "Sign in to another {name} account" : sub.plugin?.keys ? "Add another key" : "Add another {name} account", { name: sub.name }), () => startSignIn(a.agent, 0, 0, { where: 1 })));
     if (sub.importable) {
       const imp = addRow(importSay(a.agent).row || t("Import accounts from a file…"), () => startImport(a.agent));
@@ -14073,7 +14082,7 @@ function renderAccounts(a, p) {
     }
     // the link alone, to open where the account can sign in (Wing8Aqua on X)
     if (cx || a.agent === "claude") list.append(addRow(t("Sign in on another computer…"), () => startSignIn(a.agent, 0, 0, { linkOnly: 1 })));
-    if (a.agent === "claude") list.append(addRow(t("Add an account by setup-token…"), startClaudeToken));
+    if (a.agent === "claude") list.append(addRow(t("Add an account by setup-token…"), () => startClaudeToken()));
     // last of them, and no plus: it adds nothing (the owner, 11-12)
     if (sub.importable && (a.agent === "claude" || a.agent === "codex")) list.append(addRow(t("Export accounts to a file…"), () => startExport(a.agent), EXPORT_GLYPH));
   }
@@ -14138,13 +14147,13 @@ function codexNote(cls, n, s) {
 // Accounts brought in from another tool's export: magpie checks each with
 // the vendor and says what became of it. A sign-in waiting for its address
 // is kept behind the import; that address pasted here finishes it.
-async function startImport(agent, accessOnly = false) {
+async function startImport(agent, accessOnly = false, user = "") {
   try { await import("./acctimport.js"); } catch (err) { return statusErr(err); }
   const behind = signingOpen() && signing.pasteCallback ? signing.id : signing?.behind;
   if (signingOpen() && signing.id !== behind) api("signin/" + signing.id + "/cancel", {}).catch(() => {});
-  signing = { agent, state: "import", text: "", files: [], behind, accessOnly };
+  signing = { agent, state: "import", text: "", files: [], behind, accessOnly, forUser: typeof user === "string" ? user : "" };
   renderProviders();
-  document.querySelector(".signing.import textarea")?.focus();
+  document.querySelector(".signing.import textarea")?.focus(NO_SCROLL);
 }
 
 // Each account's allowance loads on its own and fills the rows in.
